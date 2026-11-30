@@ -58,13 +58,14 @@ set_target_properties(FaceAR PROPERTIES PREFIX "" OUTPUT_NAME "FaceAR")
 
 # --- SIMD da libfacedetection ------------------------------------------------
 if(APPLE)
-    # universal: NEON na fatia arm64, AVX2 (opcional) na fatia x86_64
-    set_source_files_properties(${FD_SOURCES} PROPERTIES COMPILE_OPTIONS "SHELL:-Xarch_arm64 -D_ENABLE_NEON")
+    # universal: NEON na fatia arm64, AVX2 (opcional) na fatia x86_64.
+    # (opcoes "SHELL:" so funcionam ao nivel do alvo, nao por ficheiro)
     target_compile_options(FaceAR PRIVATE "SHELL:-Xarch_arm64 -D_ENABLE_NEON")
     if(FACEAR_AVX2)
-        target_compile_options(FaceAR PRIVATE "SHELL:-Xarch_x86_64 -D_ENABLE_AVX2")
-        set_source_files_properties(${FD_SOURCES} PROPERTIES COMPILE_OPTIONS
-            "SHELL:-Xarch_arm64 -D_ENABLE_NEON;SHELL:-Xarch_x86_64 -mavx2;SHELL:-Xarch_x86_64 -mfma")
+        target_compile_options(FaceAR PRIVATE
+            "SHELL:-Xarch_x86_64 -D_ENABLE_AVX2"
+            "SHELL:-Xarch_x86_64 -mavx2"
+            "SHELL:-Xarch_x86_64 -mfma")
     endif()
 elseif(FACEAR_AVX2 AND CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
     target_compile_definitions(FaceAR PRIVATE _ENABLE_AVX2)
