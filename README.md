@@ -1,5 +1,7 @@
 # Face AR — plugin FFGL para Resolume Arena / Avenue
 
+🇬🇧 [English version](README.en.md)
+
 Efeito que deteta rostos no vídeo (câmara, NDI, clip…) e coloca acessórios que seguem a cara: orelhas, óculos, boné, coroa, máscara, nariz de palhaço, bigode, ou os teus próprios PNG.
 
 - Windows (`FaceAR.dll`, 64 bits) e macOS (`FaceAR.bundle`, universal Apple Silicon + Intel)
@@ -21,6 +23,8 @@ Reinicia o Arena. O efeito aparece como **Face AR** em *Effects*. Aplica-o à la
 
 ## Parâmetros
 
+A interface está em português e inglês. Em **Idioma = Auto** usa o idioma do sistema operativo. Os nomes abaixo são os da versão portuguesa.
+
 | Parâmetro | O que faz |
 |---|---|
 | Acessorio | Escolhe o acessório (incluídos + os da tua pasta) |
@@ -34,6 +38,7 @@ Reinicia o Arena. O efeito aparece como **Face AR** em *Effects*. Aplica-o à la
 | Resolucao detecao | 256–640 px. Mais alto apanha caras pequenas/longe, gasta mais CPU |
 | Mostrar pontos | Mostra os 5 pontos detetados (útil para afinar) |
 | So acessorios | Saída só com os acessórios em fundo transparente, para usar noutra layer |
+| Idioma | Auto (segue o idioma do sistema), Português ou English |
 
 ## Acessórios personalizados
 

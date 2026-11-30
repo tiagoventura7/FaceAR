@@ -73,16 +73,17 @@ jobs:
           name: Face AR ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
           body: |
-            Plugin FFGL para Resolume Arena/Avenue que deteta rostos e coloca acessórios (orelhas, óculos, boné, coroa, máscara, nariz, bigode ou PNG próprios).
+            🇬🇧 FFGL plugin for Resolume Arena/Avenue that detects faces and places accessories (ears, glasses, cap, crown, mask, nose, moustache or your own PNGs). Interface in English and Portuguese.
+            🇵🇹 Plugin FFGL para Resolume Arena/Avenue que deteta rostos e coloca acessórios (orelhas, óculos, boné, coroa, máscara, nariz, bigode ou PNG próprios). Interface em português e inglês.
 
-            **Windows** (`Documentos\Resolume Arena\Extra Effects`, o ficheiro tem de se chamar `FaceAR.dll`):
-            - `FaceAR-windows.dll`: CPUs com AVX2 (Intel 4.ª geração/Haswell ou mais recente, AMD Ryzen)
-            - `FaceAR-windows-sem-AVX2.dll`: CPUs mais antigos
+            **Windows** → `Documents\Resolume Arena\Extra Effects` (rename to / mudar o nome para `FaceAR.dll`)
+            - `FaceAR-windows.dll`: CPUs with AVX2 / com AVX2 (Intel Haswell+, AMD Ryzen)
+            - `FaceAR-windows-sem-AVX2.dll`: older CPUs / CPUs mais antigos
 
-            **macOS** (`~/Documents/Resolume Arena/Extra Effects`): `FaceAR-macos.zip`, universal (Apple Silicon + Intel). Se não carregar:
+            **macOS** → `~/Documents/Resolume Arena/Extra Effects`: `FaceAR-macos.zip` (universal Apple Silicon + Intel). If it doesn't load / se não carregar:
             `xattr -dr com.apple.quarantine ~/Documents/Resolume\ Arena/Extra\ Effects/FaceAR.bundle`
 
-            Instruções e parâmetros no README.
+            Docs: [English](https://github.com/tiagoventura7/FaceAR/blob/main/README.en.md) · [Português](https://github.com/tiagoventura7/FaceAR/blob/main/README.md)
           files: |
             FaceAR-windows.dll
             FaceAR-windows-sem-AVX2.dll

@@ -169,23 +169,23 @@ def moustache():
     finish(shadow(img, 4, 70), "bigode")
 
 
-# nome, ficheiro, âncora, ponto da imagem (0-1), posição (distâncias entre olhos), largura (distâncias entre olhos)
+# nome PT, nome EN, ficheiro, âncora, ponto da imagem (0-1), posição (distâncias entre olhos), largura (distâncias entre olhos)
 BUILTINS = [
-    ("Orelhas de gato",    "orelhas_gato",     "ANCHOR_EYES",  (0.5, 0.97), (0.0, -1.05), 3.2),
-    ("Orelhas de coelho",  "orelhas_coelho",   "ANCHOR_EYES",  (0.5, 0.97), (0.0, -1.15), 2.0),
-    ("Oculos de sol",      "oculos_sol",       "ANCHOR_EYES",  (0.5, 0.53), (0.0, 0.0),   2.55),
-    ("Oculos coracao",     "oculos_coracao",   "ANCHOR_EYES",  (0.5, 0.50), (0.0, 0.0),   2.55),
-    ("Bone",               "bone",             "ANCHOR_EYES",  (0.5, 0.72), (0.0, -0.75), 3.3),
-    ("Coroa",              "coroa",            "ANCHOR_EYES",  (0.5, 0.97), (0.0, -1.25), 2.3),
-    ("Mascara carnaval",   "mascara_carnaval", "ANCHOR_EYES",  (0.5, 0.50), (0.0, 0.0),   2.5),
-    ("Nariz de palhaco",   "nariz_palhaco",    "ANCHOR_NOSE",  (0.5, 0.50), (0.0, 0.0),   0.75),
-    ("Bigode",             "bigode",           "ANCHOR_MOUTH", (0.5, 0.55), (0.0, -0.42), 1.8),
+    ("Orelhas de gato", "Cat ears",    "orelhas_gato",     "ANCHOR_EYES",  (0.5, 0.97), (0.0, -1.05), 3.2),
+    ("Orelhas de coelho", "Bunny ears",  "orelhas_coelho",   "ANCHOR_EYES",  (0.5, 0.97), (0.0, -1.15), 2.0),
+    ("Oculos de sol", "Sunglasses",      "oculos_sol",       "ANCHOR_EYES",  (0.5, 0.53), (0.0, 0.0),   2.55),
+    ("Oculos coracao", "Heart glasses",     "oculos_coracao",   "ANCHOR_EYES",  (0.5, 0.50), (0.0, 0.0),   2.55),
+    ("Bone", "Cap",               "bone",             "ANCHOR_EYES",  (0.5, 0.72), (0.0, -0.75), 3.3),
+    ("Coroa", "Crown",              "coroa",            "ANCHOR_EYES",  (0.5, 0.97), (0.0, -1.25), 2.3),
+    ("Mascara carnaval", "Carnival mask",   "mascara_carnaval", "ANCHOR_EYES",  (0.5, 0.50), (0.0, 0.0),   2.5),
+    ("Nariz de palhaco", "Clown nose",   "nariz_palhaco",    "ANCHOR_NOSE",  (0.5, 0.50), (0.0, 0.0),   0.75),
+    ("Bigode", "Moustache",             "bigode",           "ANCHOR_MOUTH", (0.5, 0.55), (0.0, -0.42), 1.8),
 ]
 
 
 def write_header():
     lines = ["// Gerado por tools/make_assets.py - não editar à mão.", "#pragma once", '#include "Accessories.h"', ""]
-    for _, f, *_ in BUILTINS:
+    for _, _, f, *_ in BUILTINS:
         data = open(os.path.join(ASSETS, f + ".png"), "rb").read()
         lines.append(f"static const unsigned char kPng_{f}[] = {{")
         for i in range(0, len(data), 24):
@@ -193,8 +193,8 @@ def write_header():
         lines.append("};")
     lines.append("")
     lines.append("static const BuiltinAccessory kBuiltinAccessories[] = {")
-    for name, f, anchor, (px, py), (ox, oy), w in BUILTINS:
-        lines.append(f'\t{{ "{name}", kPng_{f}, sizeof( kPng_{f} ), {anchor}, {px}f, {py}f, {ox}f, {oy}f, {w}f }},')
+    for name, name_en, f, anchor, (px, py), (ox, oy), w in BUILTINS:
+        lines.append(f'\t{{ "{name}", "{name_en}", kPng_{f}, sizeof( kPng_{f} ), {anchor}, {px}f, {py}f, {ox}f, {oy}f, {w}f }},')
     lines.append("};")
     lines.append("static const int kNumBuiltinAccessories = (int)( sizeof( kBuiltinAccessories ) / sizeof( kBuiltinAccessories[ 0 ] ) );")
     open(os.path.join(ROOT, "src", "BuiltinAssets.h"), "w", encoding="utf-8").write("\n".join(lines) + "\n")

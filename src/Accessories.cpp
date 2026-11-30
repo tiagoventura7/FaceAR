@@ -147,6 +147,7 @@ std::vector< Accessory > BuildAccessoryList()
 		const BuiltinAccessory& b = kBuiltinAccessories[ i ];
 		Accessory a;
 		a.name           = b.name;
+		a.nameEn         = b.nameEn;
 		a.anchor         = b.anchor;
 		a.pointX         = b.pointX;
 		a.pointY         = b.pointY;
@@ -174,6 +175,7 @@ std::vector< Accessory > BuildAccessoryList()
 			continue;
 		Accessory a;
 		a.name     = PathToUtf8( p.stem() );
+		a.nameEn   = a.name;
 		a.filePath = PathToUtf8( p );
 		fs::path txt = p;
 		txt.replace_extension( ".txt" );

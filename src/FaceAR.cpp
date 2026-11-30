@@ -19,7 +19,26 @@ enum ParamID : FFUInt32
 	PT_SMOOTHING,
 	PT_RESOLUTION,
 	PT_SHOW_POINTS,
-	PT_ONLY_ACCESSORIES
+	PT_ONLY_ACCESSORIES,
+	PT_LANGUAGE,
+	PT_COUNT
+};
+
+// Nomes visíveis dos parâmetros (o nome interno, usado nas composições guardadas, não muda).
+static const char* const kParamNames[ PT_COUNT ][ 2 ] = {
+	{ "Acessorio", "Accessory" },
+	{ "Tamanho", "Size" },
+	{ "Posicao X", "Position X" },
+	{ "Posicao Y", "Position Y" },
+	{ "Rotacao", "Rotation" },
+	{ "Opacidade", "Opacity" },
+	{ "Max. rostos", "Max. faces" },
+	{ "Sensibilidade", "Sensitivity" },
+	{ "Suavizacao", "Smoothing" },
+	{ "Resolucao detecao", "Detection res." },
+	{ "Mostrar pontos", "Show points" },
+	{ "So acessorios", "Accessories only" },
+	{ "Idioma", "Language" },
 };
 
 static const int kMaxFacesValues[]   = { 1, 2, 3, 4, 6, 8 };
@@ -32,10 +51,10 @@ static CFFGLPluginInfo PluginInfo(
 	2,          // API major
 	1,          // API minor
 	1,          // versão major
-	0,          // versão minor
+	1,          // versão minor
 	FF_EFFECT,
-	"Deteta rostos e coloca acessorios (orelhas, oculos, bone, mascara...) que seguem a cara.",
-	"Face AR - FFGL para Resolume. Detecao: libfacedetection (BSD)." );
+	"Face detection + AR accessories (ears, glasses, cap, mask...) / Deteta rostos e coloca acessorios que seguem a cara.",
+	"Face AR - FFGL for Resolume. Face detection: libfacedetection (BSD)." );
 
 static const char kVertexShader[] = R"(#version 410 core
 uniform vec2 MaxUV;
@@ -124,7 +143,45 @@ FaceAR::FaceAR()
 	SetParamInfof( PT_SHOW_POINTS, "Mostrar pontos", FF_TYPE_BOOLEAN );
 	SetParamInfof( PT_ONLY_ACCESSORIES, "So acessorios", FF_TYPE_BOOLEAN );
 
+	SetOptionParamInfo( PT_LANGUAGE, "Idioma", 3, 0.0f );
+	SetParamElementInfo( PT_LANGUAGE, 0, "Auto", 0.0f );
+	SetParamElementInfo( PT_LANGUAGE, 1, "Portugues", 1.0f );
+	SetParamElementInfo( PT_LANGUAGE, 2, "English", 2.0f );
+
+	systemLanguage = DetectSystemLanguage();
+	ApplyLanguage( false );
+
 	startTime = std::chrono::steady_clock::now();
+}
+
+UiLanguage FaceAR::EffectiveLanguage() const
+{
+	const int choice = (int)std::lround( pLanguage );
+	if( choice == 1 )
+		return UI_PT;
+	if( choice == 2 )
+		return UI_EN;
+	return systemLanguage;
+}
+
+void FaceAR::ApplyLanguage( bool raiseEvents )
+{
+	const UiLanguage lang = EffectiveLanguage();
+	if( raiseEvents && lang == currentLanguage )
+		return;
+	currentLanguage = lang;
+
+	for( unsigned int i = 0; i < PT_COUNT; ++i )
+		SetParamDisplayName( i, kParamNames[ i ][ lang == UI_PT ? 0 : 1 ], raiseEvents );
+
+	std::vector< std::string > names;
+	std::vector< float > values;
+	for( size_t i = 0; i < accessories.size(); ++i )
+	{
+		names.push_back( lang == UI_PT ? accessories[ i ].name : accessories[ i ].nameEn );
+		values.push_back( (float)i );
+	}
+	SetParamElements( PT_ACCESSORY, names, values, raiseEvents );
 }
 
 FaceAR::~FaceAR()
@@ -239,7 +296,7 @@ GLuint FaceAR::GetAccessoryTexture( int index )
 	}
 	else
 	{
-		FFGLLog::LogToHost( ( "Face AR: nao foi possivel abrir " + a.filePath ).c_str() );
+		FFGLLog::LogToHost( ( std::string( Tr( currentLanguage, "Face AR: nao foi possivel abrir ", "Face AR: could not open " ) ) + a.filePath ).c_str() );
 	}
 	accessoryTextures[ index ] = tex;
 	return tex;
@@ -378,6 +435,10 @@ FFResult FaceAR::SetFloatParameter( unsigned int index, float value )
 	case PT_RESOLUTION: pResolution = value; break;
 	case PT_SHOW_POINTS: pShowPoints = value; break;
 	case PT_ONLY_ACCESSORIES: pOnlyAccessories = value; break;
+	case PT_LANGUAGE:
+		pLanguage = value;
+		ApplyLanguage( true );
+		break;
 	default: return FF_FAIL;
 	}
 	return FF_SUCCESS;
@@ -399,6 +460,7 @@ float FaceAR::GetFloatParameter( unsigned int index )
 	case PT_RESOLUTION: return pResolution;
 	case PT_SHOW_POINTS: return pShowPoints;
 	case PT_ONLY_ACCESSORIES: return pOnlyAccessories;
+	case PT_LANGUAGE: return pLanguage;
 	}
 	return 0.0f;
 }
@@ -410,7 +472,7 @@ char* FaceAR::GetParameterDisplay( unsigned int index )
 	case PT_SIZE: snprintf( displayBuffer, sizeof( displayBuffer ), "%.2fx", std::pow( 4.0f, pSize * 2.0f - 1.0f ) ); return displayBuffer;
 	case PT_OFFSET_X: snprintf( displayBuffer, sizeof( displayBuffer ), "%+.2f", ( pOffsetX - 0.5f ) * 4.0f ); return displayBuffer;
 	case PT_OFFSET_Y: snprintf( displayBuffer, sizeof( displayBuffer ), "%+.2f", ( pOffsetY - 0.5f ) * 4.0f ); return displayBuffer;
-	case PT_ROTATION: snprintf( displayBuffer, sizeof( displayBuffer ), "%+.0f graus", ( pRotation - 0.5f ) * 180.0f ); return displayBuffer;
+	case PT_ROTATION: snprintf( displayBuffer, sizeof( displayBuffer ), Tr( currentLanguage, "%+.0f graus", "%+.0f deg" ), ( pRotation - 0.5f ) * 180.0f ); return displayBuffer;
 	case PT_OPACITY: snprintf( displayBuffer, sizeof( displayBuffer ), "%.0f%%", pOpacity * 100.0f ); return displayBuffer;
 	case PT_THRESHOLD: snprintf( displayBuffer, sizeof( displayBuffer ), "%.0f%%", pThreshold * 100.0f ); return displayBuffer;
 	case PT_SMOOTHING: snprintf( displayBuffer, sizeof( displayBuffer ), "%.0f%%", pSmoothing * 100.0f ); return displayBuffer;

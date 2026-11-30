@@ -13,7 +13,8 @@ enum AnchorType
 
 struct BuiltinAccessory
 {
-	const char* name;
+	const char* name;  // português
+	const char* nameEn;// inglês
 	const unsigned char* png;
 	size_t pngSize;
 	AnchorType anchor;
@@ -24,7 +25,8 @@ struct BuiltinAccessory
 
 struct Accessory
 {
-	std::string name;
+	std::string name;  // português (ou nome do ficheiro)
+	std::string nameEn;// inglês (ou nome do ficheiro)
 	AnchorType anchor = ANCHOR_EYES;
 	float pointX = 0.5f, pointY = 0.5f;
 	float offsetX = 0.0f, offsetY = 0.0f;

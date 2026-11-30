@@ -8,6 +8,7 @@
 #include "Accessories.h"
 #include "FaceDetector.h"
 #include "FaceTracker.h"
+#include "Language.h"
 
 class FaceAR : public CFFGLPlugin
 {
@@ -27,6 +28,8 @@ private:
 	bool EnsureCaptureResources( int w, int h );
 	void ReleaseCaptureResources();
 	GLuint GetAccessoryTexture( int index );
+	UiLanguage EffectiveLanguage() const;
+	void ApplyLanguage( bool raiseEvents );
 	void DrawQuad( const PlacedQuad& q, GLuint texture, float opacity, float r, float g, float b );
 
 	// GL
@@ -63,6 +66,10 @@ private:
 	float pResolution = 1.0f;
 	float pShowPoints = 0.0f;
 	float pOnlyAccessories = 0.0f;
+	float pLanguage        = 0.0f;// 0 = auto, 1 = PT, 2 = EN
+
+	UiLanguage systemLanguage  = UI_EN;
+	UiLanguage currentLanguage = UI_EN;
 
 	char displayBuffer[ 64 ];
 };

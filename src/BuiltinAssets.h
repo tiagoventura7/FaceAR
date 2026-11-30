@@ -18362,14 +18362,14 @@ static const unsigned char kPng_bigode[] = {
 };
 
 static const BuiltinAccessory kBuiltinAccessories[] = {
-	{ "Orelhas de gato", kPng_orelhas_gato, sizeof( kPng_orelhas_gato ), ANCHOR_EYES, 0.5f, 0.97f, 0.0f, -1.05f, 3.2f },
-	{ "Orelhas de coelho", kPng_orelhas_coelho, sizeof( kPng_orelhas_coelho ), ANCHOR_EYES, 0.5f, 0.97f, 0.0f, -1.15f, 2.0f },
-	{ "Oculos de sol", kPng_oculos_sol, sizeof( kPng_oculos_sol ), ANCHOR_EYES, 0.5f, 0.53f, 0.0f, 0.0f, 2.55f },
-	{ "Oculos coracao", kPng_oculos_coracao, sizeof( kPng_oculos_coracao ), ANCHOR_EYES, 0.5f, 0.5f, 0.0f, 0.0f, 2.55f },
-	{ "Bone", kPng_bone, sizeof( kPng_bone ), ANCHOR_EYES, 0.5f, 0.72f, 0.0f, -0.75f, 3.3f },
-	{ "Coroa", kPng_coroa, sizeof( kPng_coroa ), ANCHOR_EYES, 0.5f, 0.97f, 0.0f, -1.25f, 2.3f },
-	{ "Mascara carnaval", kPng_mascara_carnaval, sizeof( kPng_mascara_carnaval ), ANCHOR_EYES, 0.5f, 0.5f, 0.0f, 0.0f, 2.5f },
-	{ "Nariz de palhaco", kPng_nariz_palhaco, sizeof( kPng_nariz_palhaco ), ANCHOR_NOSE, 0.5f, 0.5f, 0.0f, 0.0f, 0.75f },
-	{ "Bigode", kPng_bigode, sizeof( kPng_bigode ), ANCHOR_MOUTH, 0.5f, 0.55f, 0.0f, -0.42f, 1.8f },
+	{ "Orelhas de gato", "Cat ears", kPng_orelhas_gato, sizeof( kPng_orelhas_gato ), ANCHOR_EYES, 0.5f, 0.97f, 0.0f, -1.05f, 3.2f },
+	{ "Orelhas de coelho", "Bunny ears", kPng_orelhas_coelho, sizeof( kPng_orelhas_coelho ), ANCHOR_EYES, 0.5f, 0.97f, 0.0f, -1.15f, 2.0f },
+	{ "Oculos de sol", "Sunglasses", kPng_oculos_sol, sizeof( kPng_oculos_sol ), ANCHOR_EYES, 0.5f, 0.53f, 0.0f, 0.0f, 2.55f },
+	{ "Oculos coracao", "Heart glasses", kPng_oculos_coracao, sizeof( kPng_oculos_coracao ), ANCHOR_EYES, 0.5f, 0.5f, 0.0f, 0.0f, 2.55f },
+	{ "Bone", "Cap", kPng_bone, sizeof( kPng_bone ), ANCHOR_EYES, 0.5f, 0.72f, 0.0f, -0.75f, 3.3f },
+	{ "Coroa", "Crown", kPng_coroa, sizeof( kPng_coroa ), ANCHOR_EYES, 0.5f, 0.97f, 0.0f, -1.25f, 2.3f },
+	{ "Mascara carnaval", "Carnival mask", kPng_mascara_carnaval, sizeof( kPng_mascara_carnaval ), ANCHOR_EYES, 0.5f, 0.5f, 0.0f, 0.0f, 2.5f },
+	{ "Nariz de palhaco", "Clown nose", kPng_nariz_palhaco, sizeof( kPng_nariz_palhaco ), ANCHOR_NOSE, 0.5f, 0.5f, 0.0f, 0.0f, 0.75f },
+	{ "Bigode", "Moustache", kPng_bigode, sizeof( kPng_bigode ), ANCHOR_MOUTH, 0.5f, 0.55f, 0.0f, -0.42f, 1.8f },
 };
 static const int kNumBuiltinAccessories = (int)( sizeof( kBuiltinAccessories ) / sizeof( kBuiltinAccessories[ 0 ] ) );
