@@ -29,7 +29,7 @@ jobs:
           path: build/Release/FaceAR.dll
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Configurar (universal arm64 + x86_64)
