@@ -1,0 +1,419 @@
+#include "FaceAR.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+using namespace ffglex;
+
+enum ParamID : FFUInt32
+{
+	PT_ACCESSORY = 0,
+	PT_SIZE,
+	PT_OFFSET_X,
+	PT_OFFSET_Y,
+	PT_ROTATION,
+	PT_OPACITY,
+	PT_MAX_FACES,
+	PT_THRESHOLD,
+	PT_SMOOTHING,
+	PT_RESOLUTION,
+	PT_SHOW_POINTS,
+	PT_ONLY_ACCESSORIES
+};
+
+static const int kMaxFacesValues[]   = { 1, 2, 3, 4, 6, 8 };
+static const int kResolutionValues[] = { 256, 384, 512, 640 };
+
+static CFFGLPluginInfo PluginInfo(
+	PluginFactory< FaceAR >,
+	"FcAR",     // ID (4 caracteres)
+	"Face AR",  // nome
+	2,          // API major
+	1,          // API minor
+	1,          // versão major
+	0,          // versão minor
+	FF_EFFECT,
+	"Deteta rostos e coloca acessorios (orelhas, oculos, bone, mascara...) que seguem a cara.",
+	"Face AR - FFGL para Resolume. Detecao: libfacedetection (BSD)." );
+
+static const char kVertexShader[] = R"(#version 410 core
+uniform vec2 MaxUV;
+layout( location = 0 ) in vec4 vPosition;
+layout( location = 1 ) in vec2 vUV;
+out vec2 uv;
+void main()
+{
+	gl_Position = vPosition;
+	uv = vUV * MaxUV;
+}
+)";
+
+static const char kCopyFragment[] = R"(#version 410 core
+uniform sampler2D InputTexture;
+in vec2 uv;
+out vec4 fragColor;
+void main()
+{
+	fragColor = texture( InputTexture, uv );
+}
+)";
+
+// Quad orientado: Center/AxisX/AxisY em coordenadas 0-1 com origem em cima à esquerda.
+static const char kQuadVertex[] = R"(#version 410 core
+uniform vec2 Center;
+uniform vec2 AxisX;
+uniform vec2 AxisY;
+layout( location = 0 ) in vec4 vPosition;
+layout( location = 1 ) in vec2 vUV;
+out vec2 uv;
+void main()
+{
+	vec2 c = vec2( vPosition.x, -vPosition.y ) * 0.5;
+	vec2 p = Center + c.x * AxisX + c.y * AxisY;
+	gl_Position = vec4( p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0 );
+	uv = c + 0.5;
+}
+)";
+
+// As texturas dos acessórios estão pré-multiplicadas, tal como o Resolume espera à saída.
+static const char kQuadFragment[] = R"(#version 410 core
+uniform sampler2D Tex;
+uniform float Opacity;
+uniform vec3 Tint;
+in vec2 uv;
+out vec4 fragColor;
+void main()
+{
+	vec4 c = texture( Tex, uv );
+	c.rgb *= Tint;
+	fragColor = c * Opacity;
+}
+)";
+
+FaceAR::FaceAR()
+{
+	SetMinInputs( 1 );
+	SetMaxInputs( 1 );
+
+	accessories = BuildAccessoryList();
+
+	SetOptionParamInfo( PT_ACCESSORY, "Acessorio", (unsigned int)accessories.size(), 0.0f );
+	for( size_t i = 0; i < accessories.size(); ++i )
+		SetParamElementInfo( PT_ACCESSORY, (unsigned int)i, accessories[ i ].name.c_str(), (float)i );
+	if( (int)accessories.size() > GetNumBuiltinAccessories() )
+		AddElementSeparator( PT_ACCESSORY, GetNumBuiltinAccessories() );
+
+	SetParamInfof( PT_SIZE, "Tamanho", FF_TYPE_STANDARD );
+	SetParamInfof( PT_OFFSET_X, "Posicao X", FF_TYPE_STANDARD );
+	SetParamInfof( PT_OFFSET_Y, "Posicao Y", FF_TYPE_STANDARD );
+	SetParamInfof( PT_ROTATION, "Rotacao", FF_TYPE_STANDARD );
+	SetParamInfof( PT_OPACITY, "Opacidade", FF_TYPE_STANDARD );
+
+	SetOptionParamInfo( PT_MAX_FACES, "Max. rostos", 6, pMaxFaces );
+	for( int i = 0; i < 6; ++i )
+		SetParamElementInfo( PT_MAX_FACES, i, std::to_string( kMaxFacesValues[ i ] ).c_str(), (float)i );
+
+	SetParamInfof( PT_THRESHOLD, "Sensibilidade", FF_TYPE_STANDARD );
+	SetParamInfof( PT_SMOOTHING, "Suavizacao", FF_TYPE_STANDARD );
+
+	SetOptionParamInfo( PT_RESOLUTION, "Resolucao detecao", 4, pResolution );
+	for( int i = 0; i < 4; ++i )
+		SetParamElementInfo( PT_RESOLUTION, i, ( std::to_string( kResolutionValues[ i ] ) + " px" ).c_str(), (float)i );
+
+	SetParamInfof( PT_SHOW_POINTS, "Mostrar pontos", FF_TYPE_BOOLEAN );
+	SetParamInfof( PT_ONLY_ACCESSORIES, "So acessorios", FF_TYPE_BOOLEAN );
+
+	startTime = std::chrono::steady_clock::now();
+}
+
+FaceAR::~FaceAR()
+{
+	detector.Stop();
+}
+
+FFResult FaceAR::InitGL( const FFGLViewportStruct* vp )
+{
+	if( !copyShader.Compile( kVertexShader, kCopyFragment ) || !quadShader.Compile( kQuadVertex, kQuadFragment ) || !screenQuad.Initialise() )
+	{
+		DeInitGL();
+		return FF_FAIL;
+	}
+
+	// textura do ponto (círculo suave branco, pré-multiplicado)
+	const int N = 32;
+	std::vector< uint8_t > dot( N * N * 4 );
+	for( int y = 0; y < N; ++y )
+		for( int x = 0; x < N; ++x )
+		{
+			float dx = ( x + 0.5f ) / N * 2.0f - 1.0f, dy = ( y + 0.5f ) / N * 2.0f - 1.0f;
+			float a  = std::min( std::max( ( 1.0f - std::sqrt( dx * dx + dy * dy ) ) * 6.0f, 0.0f ), 1.0f );
+			uint8_t v = (uint8_t)( a * 255.0f );
+			uint8_t* p = &dot[ ( y * N + x ) * 4 ];
+			p[ 0 ] = p[ 1 ] = p[ 2 ] = p[ 3 ] = v;
+		}
+	glGenTextures( 1, &dotTexture );
+	{
+		Scoped2DTextureBinding tb( dotTexture );
+		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, N, N, 0, GL_RGBA, GL_UNSIGNED_BYTE, dot.data() );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+	}
+
+	detector.Start();
+	return CFFGLPlugin::InitGL( vp );
+}
+
+FFResult FaceAR::DeInitGL()
+{
+	detector.Stop();
+	tracker.Clear();
+	copyShader.FreeGLResources();
+	quadShader.FreeGLResources();
+	screenQuad.Release();
+	ReleaseCaptureResources();
+	if( dotTexture )
+		glDeleteTextures( 1, &dotTexture );
+	dotTexture = 0;
+	for( auto& kv : accessoryTextures )
+		if( kv.second )
+			glDeleteTextures( 1, &kv.second );
+	accessoryTextures.clear();
+	return FF_SUCCESS;
+}
+
+bool FaceAR::EnsureCaptureResources( int w, int h )
+{
+	if( w == captureW && h == captureH && captureFbo.GetGLID() != 0 )
+		return true;
+	ReleaseCaptureResources();
+	if( !captureFbo.Initialise( w, h, GL_RGBA8 ) )
+		return false;
+	glGenBuffers( 2, pbo );
+	for( int i = 0; i < 2; ++i )
+	{
+		ScopedBufferBinding pb( GL_PIXEL_PACK_BUFFER, pbo[ i ] );
+		glBufferData( GL_PIXEL_PACK_BUFFER, (GLsizeiptr)w * h * 4, nullptr, GL_STREAM_READ );
+	}
+	captureW = w;
+	captureH = h;
+	return true;
+}
+
+void FaceAR::ReleaseCaptureResources()
+{
+	captureFbo.Release();
+	if( pbo[ 0 ] || pbo[ 1 ] )
+		glDeleteBuffers( 2, pbo );
+	pbo[ 0 ] = pbo[ 1 ] = 0;
+	pboFilled[ 0 ] = pboFilled[ 1 ] = false;
+	captureW = captureH = 0;
+}
+
+GLuint FaceAR::GetAccessoryTexture( int index )
+{
+	if( index < 0 || index >= (int)accessories.size() )
+		return 0;
+	auto it = accessoryTextures.find( index );
+	if( it != accessoryTextures.end() )
+		return it->second;
+
+	GLuint tex   = 0;
+	Accessory& a = accessories[ index ];
+	if( LoadAccessoryPixels( a ) )
+	{
+		glGenTextures( 1, &tex );
+		Scoped2DTextureBinding tb( tex );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
+		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, a.pixelsW, a.pixelsH, 0, GL_RGBA, GL_UNSIGNED_BYTE, a.rgbaPremultiplied.data() );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+		glGenerateMipmap( GL_TEXTURE_2D );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+		// a cópia em CPU já não é precisa
+		std::vector< uint8_t >().swap( a.rgbaPremultiplied );
+	}
+	else
+	{
+		FFGLLog::LogToHost( ( "Face AR: nao foi possivel abrir " + a.filePath ).c_str() );
+	}
+	accessoryTextures[ index ] = tex;
+	return tex;
+}
+
+void FaceAR::DrawQuad( const PlacedQuad& q, GLuint texture, float opacity, float r, float g, float b )
+{
+	Scoped2DTextureBinding tb( texture );
+	quadShader.Set( "Center", q.center.x, q.center.y );
+	quadShader.Set( "AxisX", q.axisX.x, q.axisX.y );
+	quadShader.Set( "AxisY", q.axisY.x, q.axisY.y );
+	quadShader.Set( "Opacity", opacity );
+	quadShader.Set( "Tint", r, g, b );
+	screenQuad.Draw();
+}
+
+FFResult FaceAR::ProcessOpenGL( ProcessOpenGLStruct* pGL )
+{
+	if( pGL->numInputTextures < 1 || pGL->inputTextures[ 0 ] == nullptr )
+		return FF_FAIL;
+	const FFGLTextureStruct& input = *pGL->inputTextures[ 0 ];
+	if( input.Width == 0 || input.Height == 0 )
+		return FF_FAIL;
+	const FFGLTexCoords maxUV = GetMaxGLTexCoords( input );
+	const float now           = std::chrono::duration< float >( std::chrono::steady_clock::now() - startTime ).count();
+
+	// 1) Copiar uma versão pequena da imagem e lê-la de forma assíncrona (dois PBOs alternados).
+	const int resIdx = std::min( std::max( (int)std::lround( pResolution ), 0 ), 3 );
+	const int capW   = kResolutionValues[ resIdx ];
+	const int capH   = std::max( 16, (int)std::lround( capW * (double)input.Height / (double)input.Width ) );
+	if( EnsureCaptureResources( capW, capH ) )
+	{
+		GLint prevViewport[ 4 ];
+		glGetIntegerv( GL_VIEWPORT, prevViewport );
+		{
+			ScopedFBOBinding fboBinding( captureFbo.GetGLID(), ScopedFBOBinding::RB_REVERT );
+			glViewport( 0, 0, capW, capH );
+			{
+				ScopedShaderBinding sb( copyShader.GetGLID() );
+				ScopedSamplerActivation sa( 0 );
+				Scoped2DTextureBinding tb( input.Handle );
+				copyShader.Set( "InputTexture", 0 );
+				copyShader.Set( "MaxUV", maxUV.s, maxUV.t );
+				screenQuad.Draw();
+			}
+			ScopedBufferBinding pb( GL_PIXEL_PACK_BUFFER, pbo[ pboIndex ] );
+			glReadPixels( 0, 0, capW, capH, GL_RGBA, GL_UNSIGNED_BYTE, nullptr );
+			pboFilled[ pboIndex ] = true;
+		}
+		glViewport( prevViewport[ 0 ], prevViewport[ 1 ], prevViewport[ 2 ], prevViewport[ 3 ] );
+
+		const int other = pboIndex ^ 1;
+		if( pboFilled[ other ] && !detector.IsBusy() )
+		{
+			ScopedBufferBinding pb( GL_PIXEL_PACK_BUFFER, pbo[ other ] );
+			const void* ptr = glMapBufferRange( GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)capW * capH * 4, GL_MAP_READ_BIT );
+			if( ptr )
+			{
+				detector.Submit( (const uint8_t*)ptr, capW, capH, true );
+				glUnmapBuffer( GL_PIXEL_PACK_BUFFER );
+			}
+			pboFilled[ other ] = false;
+		}
+		pboIndex = other;
+	}
+
+	// 2) Resultados da deteção -> seguimento
+	detector.SetMinScore( (int)std::lround( 90.0f - pThreshold * 50.0f ) );
+	const int maxFaces = kMaxFacesValues[ std::min( std::max( (int)std::lround( pMaxFaces ), 0 ), 5 ) ];
+	int detW = 0, detH = 0;
+	if( detector.Fetch( latestFaces, detW, detH ) )
+		tracker.Update( latestFaces, detW, detH, now, pSmoothing, maxFaces );
+	tracker.Expire( now, 0.4f );
+
+	// 3) Fundo: o vídeo de entrada, ou transparente em "Só acessórios"
+	if( pOnlyAccessories > 0.5f )
+	{
+		glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+		glClear( GL_COLOR_BUFFER_BIT );
+	}
+	else
+	{
+		ScopedShaderBinding sb( copyShader.GetGLID() );
+		ScopedSamplerActivation sa( 0 );
+		Scoped2DTextureBinding tb( input.Handle );
+		copyShader.Set( "InputTexture", 0 );
+		copyShader.Set( "MaxUV", maxUV.s, maxUV.t );
+		screenQuad.Draw();
+	}
+
+	// 4) Acessórios
+	if( tracker.tracks.empty() )
+		return FF_SUCCESS;
+
+	const int accIndex = std::min( std::max( (int)std::lround( pAccessory ), 0 ), (int)accessories.size() - 1 );
+	const GLuint tex   = GetAccessoryTexture( accIndex );
+	const float scale  = std::pow( 4.0f, pSize * 2.0f - 1.0f );// 0.25x - 4x
+	const float offX   = ( pOffsetX - 0.5f ) * 4.0f;            // ±2 distâncias entre olhos
+	const float offY   = ( pOffsetY - 0.5f ) * 4.0f;
+	const float rotDeg = ( pRotation - 0.5f ) * 180.0f;         // ±90°
+
+	glEnable( GL_BLEND );
+	glBlendFunc( GL_ONE, GL_ONE_MINUS_SRC_ALPHA );
+	{
+		ScopedShaderBinding sb( quadShader.GetGLID() );
+		ScopedSamplerActivation sa( 0 );
+		quadShader.Set( "Tex", 0 );
+		for( const TrackedFace& t : tracker.tracks )
+		{
+			if( tex && pOpacity > 0.0f )
+				DrawQuad( tracker.Place( t, accessories[ accIndex ], scale, offX, offY, rotDeg ), tex, pOpacity, 1.0f, 1.0f, 1.0f );
+			if( pShowPoints > 0.5f )
+				for( int k = 0; k < 5; ++k )
+					DrawQuad( tracker.Dot( t.points[ k ], std::max( t.size * 0.05f, 0.006f ) ), dotTexture, 1.0f, 0.2f, 1.0f, 0.4f );
+		}
+	}
+	glBlendFunc( GL_ONE, GL_ZERO );
+	glDisable( GL_BLEND );
+
+	return FF_SUCCESS;
+}
+
+FFResult FaceAR::SetFloatParameter( unsigned int index, float value )
+{
+	switch( index )
+	{
+	case PT_ACCESSORY: pAccessory = value; break;
+	case PT_SIZE: pSize = value; break;
+	case PT_OFFSET_X: pOffsetX = value; break;
+	case PT_OFFSET_Y: pOffsetY = value; break;
+	case PT_ROTATION: pRotation = value; break;
+	case PT_OPACITY: pOpacity = value; break;
+	case PT_MAX_FACES: pMaxFaces = value; break;
+	case PT_THRESHOLD: pThreshold = value; break;
+	case PT_SMOOTHING: pSmoothing = value; break;
+	case PT_RESOLUTION: pResolution = value; break;
+	case PT_SHOW_POINTS: pShowPoints = value; break;
+	case PT_ONLY_ACCESSORIES: pOnlyAccessories = value; break;
+	default: return FF_FAIL;
+	}
+	return FF_SUCCESS;
+}
+
+float FaceAR::GetFloatParameter( unsigned int index )
+{
+	switch( index )
+	{
+	case PT_ACCESSORY: return pAccessory;
+	case PT_SIZE: return pSize;
+	case PT_OFFSET_X: return pOffsetX;
+	case PT_OFFSET_Y: return pOffsetY;
+	case PT_ROTATION: return pRotation;
+	case PT_OPACITY: return pOpacity;
+	case PT_MAX_FACES: return pMaxFaces;
+	case PT_THRESHOLD: return pThreshold;
+	case PT_SMOOTHING: return pSmoothing;
+	case PT_RESOLUTION: return pResolution;
+	case PT_SHOW_POINTS: return pShowPoints;
+	case PT_ONLY_ACCESSORIES: return pOnlyAccessories;
+	}
+	return 0.0f;
+}
+
+char* FaceAR::GetParameterDisplay( unsigned int index )
+{
+	switch( index )
+	{
+	case PT_SIZE: snprintf( displayBuffer, sizeof( displayBuffer ), "%.2fx", std::pow( 4.0f, pSize * 2.0f - 1.0f ) ); return displayBuffer;
+	case PT_OFFSET_X: snprintf( displayBuffer, sizeof( displayBuffer ), "%+.2f", ( pOffsetX - 0.5f ) * 4.0f ); return displayBuffer;
+	case PT_OFFSET_Y: snprintf( displayBuffer, sizeof( displayBuffer ), "%+.2f", ( pOffsetY - 0.5f ) * 4.0f ); return displayBuffer;
+	case PT_ROTATION: snprintf( displayBuffer, sizeof( displayBuffer ), "%+.0f graus", ( pRotation - 0.5f ) * 180.0f ); return displayBuffer;
+	case PT_OPACITY: snprintf( displayBuffer, sizeof( displayBuffer ), "%.0f%%", pOpacity * 100.0f ); return displayBuffer;
+	case PT_THRESHOLD: snprintf( displayBuffer, sizeof( displayBuffer ), "%.0f%%", pThreshold * 100.0f ); return displayBuffer;
+	case PT_SMOOTHING: snprintf( displayBuffer, sizeof( displayBuffer ), "%.0f%%", pSmoothing * 100.0f ); return displayBuffer;
+	default: return CFFGLPlugin::GetParameterDisplay( index );
+	}
+}

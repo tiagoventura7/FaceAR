@@ -1,0 +1,66 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - avx2: ON
+            name: FaceAR-windows
+          - avx2: OFF
+            name: FaceAR-windows-sem-AVX2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar
+        run: cmake -S . -B build -A x64 -DFACEAR_AVX2=${{ matrix.avx2 }}
+      - name: Compilar
+        run: cmake --build build --config Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: build/Release/FaceAR.dll
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar (universal arm64 + x86_64)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Compilar
+        run: cmake --build build -j 4
+      - name: Verificar e assinar (ad-hoc)
+        run: |
+          lipo -info build/FaceAR.bundle/Contents/MacOS/FaceAR
+          codesign --force --deep --sign - build/FaceAR.bundle
+          ditto -c -k --keepParent build/FaceAR.bundle FaceAR-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FaceAR-macos
+          path: FaceAR-macos.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ windows, macos ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: Preparar ficheiros
+        run: |
+          cp FaceAR-windows/FaceAR.dll FaceAR-windows.dll
+          cp FaceAR-windows-sem-AVX2/FaceAR.dll FaceAR-windows-sem-AVX2.dll
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            FaceAR-windows.dll
+            FaceAR-windows-sem-AVX2.dll
+            FaceAR-macos/FaceAR-macos.zip

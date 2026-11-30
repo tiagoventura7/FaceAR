@@ -1,0 +1,1 @@
+stb_image.h: dominio publico / MIT (ver cabecalho do ficheiro)

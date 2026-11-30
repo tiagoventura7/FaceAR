@@ -1,0 +1,54 @@
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+enum AnchorType
+{
+	ANCHOR_EYES = 0,// ponto médio entre os olhos
+	ANCHOR_NOSE,    // ponta do nariz
+	ANCHOR_MOUTH    // centro da boca
+};
+
+struct BuiltinAccessory
+{
+	const char* name;
+	const unsigned char* png;
+	size_t pngSize;
+	AnchorType anchor;
+	float pointX, pointY;  // ponto da imagem (0-1, origem em cima à esquerda) que fica na âncora
+	float offsetX, offsetY;// deslocamento da âncora, em distâncias entre olhos (Y positivo = para baixo)
+	float width;           // largura da imagem, em distâncias entre olhos
+};
+
+struct Accessory
+{
+	std::string name;
+	AnchorType anchor = ANCHOR_EYES;
+	float pointX = 0.5f, pointY = 0.5f;
+	float offsetX = 0.0f, offsetY = 0.0f;
+	float width   = 2.5f;
+
+	// origem da imagem (uma das duas)
+	const unsigned char* builtinPng = nullptr;
+	size_t builtinPngSize           = 0;
+	std::string filePath;// UTF-8
+
+	// carregado quando é escolhido
+	bool loaded     = false;
+	bool loadFailed = false;
+	int pixelsW = 0, pixelsH = 0;
+	std::vector< uint8_t > rgbaPremultiplied;
+};
+
+int GetNumBuiltinAccessories();
+
+// Pasta dos acessórios personalizados (Documentos/FaceAR), em UTF-8.
+std::string GetUserAccessoryFolder();
+
+// Lista os acessórios incluídos + PNGs da pasta do utilizador (só metadados).
+std::vector< Accessory > BuildAccessoryList();
+
+// Descodifica o PNG (se ainda não estiver) para RGBA pré-multiplicado.
+bool LoadAccessoryPixels( Accessory& a );
