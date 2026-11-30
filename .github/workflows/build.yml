@@ -46,13 +46,22 @@ jobs:
           name: FaceAR-macos
           path: FaceAR-macos.zip
 
+  # Release: tag v*, ou commit no main com "[release]" na mensagem (versão em VERSION)
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]'))
     needs: [ windows, macos ]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Versão
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          else echo "tag=v$(cat src/VERSION | tr -d '[:space:]')" >> $GITHUB_OUTPUT; fi
       - uses: actions/download-artifact@v4
       - name: Preparar ficheiros
         run: |
@@ -60,6 +69,20 @@ jobs:
           cp FaceAR-windows-sem-AVX2/FaceAR.dll FaceAR-windows-sem-AVX2.dll
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Face AR ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          body: |
+            Plugin FFGL para Resolume Arena/Avenue que deteta rostos e coloca acessórios (orelhas, óculos, boné, coroa, máscara, nariz, bigode ou PNG próprios).
+
+            **Windows** (`Documentos\Resolume Arena\Extra Effects`, o ficheiro tem de se chamar `FaceAR.dll`):
+            - `FaceAR-windows.dll`: CPUs com AVX2 (Intel 4.ª geração/Haswell ou mais recente, AMD Ryzen)
+            - `FaceAR-windows-sem-AVX2.dll`: CPUs mais antigos
+
+            **macOS** (`~/Documents/Resolume Arena/Extra Effects`): `FaceAR-macos.zip`, universal (Apple Silicon + Intel). Se não carregar:
+            `xattr -dr com.apple.quarantine ~/Documents/Resolume\ Arena/Extra\ Effects/FaceAR.bundle`
+
+            Instruções e parâmetros no README.
           files: |
             FaceAR-windows.dll
             FaceAR-windows-sem-AVX2.dll
