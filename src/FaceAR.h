@@ -71,6 +71,7 @@ private:
 	float pShowPoints = 0.0f;
 	float pOnlyAccessories = 0.0f;
 	float pLanguage        = 0.0f;// 0 = auto, 1 = PT, 2 = EN
+	float pPerspective     = 0.8f;// 0 = 2D, 1 = segue totalmente a rotação da cabeça
 	float pPreview         = 1.0f;// 0 = desligada, 1 = ao selecionar, 2 = galeria
 
 	float lastSelectTime = -100.0f;

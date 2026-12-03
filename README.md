@@ -9,7 +9,7 @@ Efeito que deteta rostos no vídeo (câmara, NDI, clip…) e coloca acessórios 
 - Windows (`FaceAR.dll`, 64 bits) e macOS (`FaceAR.bundle`, universal Apple Silicon + Intel)
 - Sem dependências externas: deteção com [libfacedetection](https://github.com/ShiqiYu/libfacedetection) (CNN em CPU, 5 pontos faciais), compilada dentro do plugin
 - A deteção corre numa thread própria e não bloqueia o render; o Resolume continua a correr à velocidade normal
-- Vários rostos em simultâneo, segue a inclinação da cabeça
+- Vários rostos em simultâneo; segue a inclinação da cabeça e, com a perspetiva 3D, também a rotação para os lados e para cima/baixo
 
 ## Instalar
 
@@ -40,6 +40,7 @@ A interface está em português e inglês. Em **Idioma = Auto** usa o idioma do 
 | Resolucao detecao | 256–640 px. Mais alto apanha caras pequenas/longe, gasta mais CPU |
 | Mostrar pontos | Mostra os 5 pontos detetados (útil para afinar) |
 | So acessorios | Saída só com os acessórios em fundo transparente, para usar noutra layer |
+| Perspetiva 3D | 0% = acessório colado à imagem (2D). 100% = acompanha a rotação da cabeça para os lados e para cima/baixo, com perspetiva (o lado mais afastado encolhe, os chapéus deslocam-se com a cabeça). Omissão 80% |
 | Idioma | Auto (segue o idioma do sistema), Português ou English |
 | Pre-visualizacao | **Ao selecionar** (omissão): ao escolher um acessório aparece a miniatura no canto inferior esquerdo durante 2,5 s. **Galeria**: mostra todos os acessórios numa grelha, pela ordem da lista, com o escolhido destacado. **Desligada**: nada |
 
@@ -56,7 +57,10 @@ ancora  = olhos      # olhos | nariz | boca
 ponto   = 0.5 1.0    # ponto da imagem (0-1, a partir do canto superior esquerdo) que fica na âncora
 posicao = 0 -1.1     # deslocamento em distâncias entre olhos (Y negativo = para cima)
 largura = 3.0        # largura da imagem em distâncias entre olhos
+profundidade = 0.8   # opcional: ponto de rotação atrás da cara (0 = no plano da cara, ~0.8 = centro da cabeça)
 ```
+
+Se não indicares `profundidade`, os acessórios colocados acima das sobrancelhas (chapéus, orelhas, tiaras) rodam à volta do centro da cabeça e os restantes à volta do plano da cara.
 
 Exemplo para um chapéu: `ponto = 0.5 1.0` (base da imagem) e `posicao = 0 -1.1` (um pouco acima das sobrancelhas).
 
@@ -100,7 +104,7 @@ Em Apple Silicon a deteção usa NEON.
 
 ## Limitações
 
-- Posicionamento 2D: segue posição, tamanho e inclinação lateral (roll). Não segue a rotação para os lados (yaw) nem para cima/baixo (pitch), por isso de perfil os acessórios ficam "de frente".
+- A rotação da cabeça é estimada só a partir de 5 pontos (olhos, nariz e boca). Funciona bem até cerca de 45° para os lados e 30° para cima/baixo; os acessórios são imagens planas inclinadas em perspetiva, não modelos 3D.
 - Os acessórios ficam por cima de tudo, sem oclusão (o cabelo não tapa as orelhas, por exemplo).
 - Deteta rostos razoavelmente de frente, até ±60° aproximadamente.
 

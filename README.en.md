@@ -9,7 +9,7 @@ An effect that detects faces in video (camera, NDI, clip…) and places accessor
 - Windows (`FaceAR.dll`, 64-bit) and macOS (`FaceAR.bundle`, universal Apple Silicon + Intel)
 - No external dependencies: detection uses [libfacedetection](https://github.com/ShiqiYu/libfacedetection) (CPU CNN, 5 facial landmarks), built into the plugin
 - Detection runs on its own thread and never blocks rendering
-- Multiple faces at once, follows head tilt
+- Multiple faces at once; follows head tilt and, with 3D perspective, also turning left/right and up/down
 - Interface in English and Portuguese
 
 ## Install
@@ -45,6 +45,7 @@ With **Language = Auto** the plugin follows the operating system language (Portu
 | Detection res. | 256–640 px. Higher catches small/distant faces, uses more CPU |
 | Show points | Shows the 5 detected landmarks (handy for tuning) |
 | Accessories only | Outputs only the accessories on a transparent background, to use on another layer |
+| 3D perspective | 0% = accessory stuck flat to the image (2D). 100% = follows the head turning left/right and up/down, with perspective (the far side shrinks, hats move with the head). Default 80% |
 | Language | Auto, Português or English |
 | Preview | **On select** (default): when you pick an accessory a thumbnail shows in the bottom-left corner for 2.5 s. **Gallery**: shows every accessory in a grid, in list order, with the selected one highlighted. **Off**: nothing |
 
@@ -61,7 +62,10 @@ anchor = eyes        # eyes | nose | mouth
 point  = 0.5 1.0     # image point (0-1, from the top-left corner) placed on the anchor
 offset = 0 -1.1      # offset in eye distances (negative Y = up)
 width  = 3.0         # image width in eye distances
+depth  = 0.8         # optional: rotation pivot behind the face (0 = face plane, ~0.8 = head centre)
 ```
+
+Without `depth`, accessories placed above the eyebrows (hats, ears, headbands) rotate around the head centre and the rest around the face plane.
 
 Portuguese keys (`ancora`, `ponto`, `posicao`, `largura`, `olhos`, `nariz`, `boca`) also work.
 
@@ -90,7 +94,7 @@ To change the built-in accessories, edit `tools/make_assets.py` (needs `pillow`)
 
 ## Limitations
 
-- 2D placement: follows position, size and head tilt (roll). It doesn't follow turning left/right (yaw) or up/down (pitch).
+- Head rotation is estimated from just 5 landmarks (eyes, nose, mouth). It works well up to about 45° left/right and 30° up/down; accessories are flat images tilted in perspective, not 3D models.
 - Accessories are drawn on top, with no occlusion.
 - Detects reasonably frontal faces, up to about ±60°.
 

@@ -34,10 +34,42 @@ struct TrackedFace
 	float size     = 0.0f;// altura da caixa
 };
 
+// Quadrilátero a desenhar: 4 cantos (normalizados 0-1, origem em cima à esquerda) na ordem
+// cima-esq, cima-dir, baixo-esq, baixo-dir, e o "w" homogéneo de cada canto para a textura
+// ser interpolada com perspetiva correta (w = 1 em todos = sem perspetiva).
 struct PlacedQuad
 {
-	Vec2 center, axisX, axisY;// normalizados (0-1); axisX/axisY = largura/altura completas com rotação
+	Vec2 p[ 4 ];
+	float w[ 4 ] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+	static PlacedQuad Affine( Vec2 center, Vec2 axisX, Vec2 axisY )
+	{
+		PlacedQuad q;
+		q.p[ 0 ] = center - axisX * 0.5f - axisY * 0.5f;
+		q.p[ 1 ] = center + axisX * 0.5f - axisY * 0.5f;
+		q.p[ 2 ] = center - axisX * 0.5f + axisY * 0.5f;
+		q.p[ 3 ] = center + axisX * 0.5f + axisY * 0.5f;
+		return q;
+	}
 };
+
+// Orientação estimada da cabeça a partir dos 5 pontos.
+struct HeadPose
+{
+	float yaw   = 0.0f;// radianos, positivo = nariz virado para a direita da imagem
+	float pitch = 0.0f;// radianos, positivo = a olhar para baixo
+};
+
+// Constantes do modelo de cara (em distâncias entre olhos), calibradas com o detetor.
+namespace facemodel
+{
+static const float kNoseDepth    = 0.5f; // quanto a ponta do nariz sai do plano olhos/boca
+static const float kNoseRatio0   = 0.54f;// (nariz - olhos) / (boca - olhos) numa cara de frente
+static const float kPitchGain    = 1.7f; // (boca - olhos) / profundidade do nariz
+static const float kMaxYaw       = 1.05f;// ~60°
+static const float kMaxPitch     = 0.61f;// ~35°
+static const float kFocal        = 8.0f; // distância da câmara, em distâncias entre olhos
+}
 
 class FaceTracker
 {
@@ -115,12 +147,39 @@ public:
 
 	void Clear() { tracks.clear(); }
 
+	// Estima yaw/pitch: o nariz sai do plano da cara, por isso desloca-se em relação ao
+	// ponto médio entre olhos e boca quando a cabeça roda.
+	static HeadPose EstimatePose( const TrackedFace& t )
+	{
+		HeadPose pose;
+		const Vec2 eyeVec = t.eyeR - t.eyeL;
+		const float d     = Len( eyeVec );
+		if( d < 1e-6f )
+			return pose;
+		const Vec2 ux       = eyeVec * ( 1.0f / d );
+		const Vec2 uy       = V( -ux.y, ux.x );
+		const Vec2 eyeMid   = ( t.eyeL + t.eyeR ) * 0.5f;
+		const Vec2 ref      = ( eyeMid + t.mouth ) * 0.5f;
+		const Vec2 nose     = t.nose - ref;
+		const float nx      = ( nose.x * ux.x + nose.y * ux.y ) / d;
+		const float yaw     = std::atan( nx / facemodel::kNoseDepth );
+		const float mouthY  = ( ( t.mouth - eyeMid ).x * uy.x + ( t.mouth - eyeMid ).y * uy.y );
+		const float noseY   = ( ( t.nose - eyeMid ).x * uy.x + ( t.nose - eyeMid ).y * uy.y );
+		float pitch         = 0.0f;
+		if( mouthY > 1e-6f )
+			pitch = std::atan( ( noseY / mouthY - facemodel::kNoseRatio0 ) * facemodel::kPitchGain );
+		pose.yaw   = std::min( std::max( yaw, -facemodel::kMaxYaw ), facemodel::kMaxYaw );
+		pose.pitch = std::min( std::max( pitch, -facemodel::kMaxPitch ), facemodel::kMaxPitch );
+		return pose;
+	}
+
 	// Posição do acessório. scale/offset/rotationDeg vêm dos parâmetros do utilizador.
-	PlacedQuad Place( const TrackedFace& t, const Accessory& a, float scale, float userOffX, float userOffY, float rotationDeg ) const
+	// perspective 0 = colado à imagem (2D), 1 = segue a rotação da cabeça em 3D.
+	PlacedQuad Place( const TrackedFace& t, const Accessory& a, float scale, float userOffX, float userOffY, float rotationDeg, float perspective ) const
 	{
 		Vec2 eyeVec = t.eyeR - t.eyeL;
-		float d     = Len( eyeVec );
-		Vec2 ux     = d > 1e-6f ? eyeVec * ( 1.0f / d ) : V( 1, 0 );
+		float dMeas = Len( eyeVec );
+		Vec2 ux     = dMeas > 1e-6f ? eyeVec * ( 1.0f / dMeas ) : V( 1, 0 );
 		const float r = rotationDeg * 3.14159265f / 180.0f;
 		ux            = V( ux.x * std::cos( r ) - ux.y * std::sin( r ), ux.x * std::sin( r ) + ux.y * std::cos( r ) );
 		const Vec2 uy = V( -ux.y, ux.x );// perpendicular, para baixo
@@ -131,28 +190,53 @@ public:
 		else if( a.anchor == ANCHOR_MOUTH )
 			origin = t.mouth;
 
-		const float W   = a.width * d * scale;
+		HeadPose pose = EstimatePose( t );
+		const float k = std::min( std::max( perspective, 0.0f ), 1.0f );
+		pose.yaw *= k;
+		pose.pitch *= k;
+		// a distância entre olhos encolhe quando a cabeça roda: corrigir para o tamanho real
+		const float d = dMeas / std::max( std::cos( pose.yaw ), 0.5f );
+
+		const float W         = a.width * scale;// em distâncias entre olhos
 		const float imgAspect = a.pixelsW > 0 ? (float)a.pixelsH / (float)a.pixelsW : 1.0f;
-		const float H   = W * imgAspect;
-		const Vec2 at   = origin + ux * ( ( a.offsetX + userOffX ) * d ) + uy * ( ( a.offsetY + userOffY ) * d );
-		const Vec2 topL = at - ux * ( a.pointX * W ) - uy * ( a.pointY * H );
-		const Vec2 ctr  = topL + ux * ( 0.5f * W ) + uy * ( 0.5f * H );
+		const float H         = W * imgAspect;
+		const float ox        = a.offsetX + userOffX;
+		const float oy        = a.offsetY + userOffY;
+
+		// cantos no plano da cara (x para a direita, y para baixo, z para longe da câmara).
+		// Acessórios por cima da cabeça rodam à volta de um ponto atrás da cara (o centro da
+		// cabeça), por isso deslocam-se para o lado contrário ao nariz quando a cabeça vira.
+		const float depth = a.depth;
+		const float left = ox - a.pointX * W, top = oy - a.pointY * H;
+		const float cx[ 4 ] = { left, left + W, left, left + W };
+		const float cy[ 4 ] = { top, top, top + H, top + H };
+
+		const float cyaw = std::cos( pose.yaw ), syaw = std::sin( pose.yaw );
+		const float cp = std::cos( pose.pitch ), sp = std::sin( pose.pitch );
+		const float f  = facemodel::kFocal;
 
 		PlacedQuad q;
-		q.center = V( ctr.x / aspect, ctr.y );
-		q.axisX  = V( ux.x * W / aspect, ux.y * W );
-		q.axisY  = V( uy.x * H / aspect, uy.y * H );
+		for( int i = 0; i < 4; ++i )
+		{
+			// pitch (eixo horizontal) e depois yaw (eixo vertical), à volta do ponto (0, 0, depth)
+			const float y1 = cy[ i ] * cp - depth * sp;
+			const float z1 = cy[ i ] * sp + depth * cp;
+			const float x2 = cx[ i ] * cyaw - z1 * syaw;
+			const float z2 = cx[ i ] * syaw + z1 * cyaw - depth;
+			const float wz = std::max( ( f + z2 ) / f, 0.2f );
+			const Vec2 img = origin + ux * ( x2 / wz * d ) + uy * ( y1 / wz * d );
+			q.p[ i ]       = V( img.x / aspect, img.y );
+			q.w[ i ]       = wz;
+		}
 		return q;
 	}
+
+	HeadPose Pose( const TrackedFace& t ) const { return EstimatePose( t ); }
 
 	// Pequeno quadrado num ponto (para "Mostrar pontos").
 	PlacedQuad Dot( Vec2 p, float size ) const
 	{
-		PlacedQuad q;
-		q.center = V( p.x / aspect, p.y );
-		q.axisX  = V( size / aspect, 0 );
-		q.axisY  = V( 0, size );
-		return q;
+		return PlacedQuad::Affine( V( p.x / aspect, p.y ), V( size / aspect, 0 ), V( 0, size ) );
 	}
 
 	std::vector< TrackedFace > tracks;

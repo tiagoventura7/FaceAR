@@ -142,6 +142,15 @@ static void ReadSidecar( const fs::path& txt, Accessory& a )
 				a.offsetY = y;
 			}
 		}
+		else if( key == "profundidade" || key == "depth" )
+		{
+			float z;
+			if( vs >> z )
+			{
+				a.depth    = z;
+				a.depthSet = true;
+			}
+		}
 		else if( key == "largura" || key == "width" )
 		{
 			float w;
@@ -149,6 +158,13 @@ static void ReadSidecar( const fs::path& txt, Accessory& a )
 				a.width = w;
 		}
 	}
+}
+
+// Acessórios acima dos olhos (chapéus, orelhas, tiaras) ficam sobre a cabeça, cujo centro está
+// atrás do plano da cara; óculos, nariz, bigode e barba ficam no plano da cara.
+static float DefaultDepth( const Accessory& a )
+{
+	return ( a.anchor == ANCHOR_EYES && a.offsetY <= -0.5f ) ? 0.8f : 0.0f;
 }
 
 std::vector< Accessory > BuildAccessoryList()
@@ -166,6 +182,7 @@ std::vector< Accessory > BuildAccessoryList()
 		a.offsetX        = b.offsetX;
 		a.offsetY        = b.offsetY;
 		a.width          = b.width;
+		a.depth          = DefaultDepth( a );
 		a.builtinPng     = b.png;
 		a.builtinPngSize = b.pngSize;
 		list.push_back( a );
@@ -193,6 +210,8 @@ std::vector< Accessory > BuildAccessoryList()
 		txt.replace_extension( ".txt" );
 		if( fs::exists( txt, ec ) )
 			ReadSidecar( txt, a );
+		if( !a.depthSet )
+			a.depth = DefaultDepth( a );
 		custom.push_back( a );
 	}
 	std::sort( custom.begin(), custom.end(), []( const Accessory& x, const Accessory& y ) { return Lower( x.name ) < Lower( y.name ); } );

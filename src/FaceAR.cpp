@@ -22,6 +22,7 @@ enum ParamID : FFUInt32
 	PT_ONLY_ACCESSORIES,
 	PT_LANGUAGE,
 	PT_PREVIEW,
+	PT_PERSPECTIVE,
 	PT_COUNT
 };
 
@@ -41,6 +42,7 @@ static const char* const kParamNames[ PT_COUNT ][ 2 ] = {
 	{ "So acessorios", "Accessories only" },
 	{ "Idioma", "Language" },
 	{ "Pre-visualizacao", "Preview" },
+	{ "Perspetiva 3D", "3D perspective" },
 };
 
 static const char* const kPreviewNames[ 3 ][ 2 ] = {
@@ -74,7 +76,7 @@ static CFFGLPluginInfo PluginInfo(
 	2,          // API major
 	1,          // API minor
 	1,          // versão major
-	2,          // versão minor
+	3,          // versão minor
 	FF_EFFECT,
 	"Face detection + AR accessories (ears, glasses, cap, mask...) / Deteta rostos e coloca acessorios que seguem a cara.",
 	"Face AR - FFGL for Resolume. Face detection: libfacedetection (BSD)." );
@@ -102,19 +104,26 @@ void main()
 )";
 
 // Quad orientado: Center/AxisX/AxisY em coordenadas 0-1 com origem em cima à esquerda.
+// Quadrilátero com 4 cantos livres (P0 cima-esq, P1 cima-dir, P2 baixo-esq, P3 baixo-dir) em
+// coordenadas 0-1 com origem em cima à esquerda. Wt = w homogéneo de cada canto: com w diferente
+// de 1 o GPU interpola a textura com perspetiva correta.
 static const char kQuadVertex[] = R"(#version 410 core
-uniform vec2 Center;
-uniform vec2 AxisX;
-uniform vec2 AxisY;
+uniform vec2 P0;
+uniform vec2 P1;
+uniform vec2 P2;
+uniform vec2 P3;
+uniform vec4 Wt;
 layout( location = 0 ) in vec4 vPosition;
 layout( location = 1 ) in vec2 vUV;
 out vec2 uv;
 void main()
 {
-	vec2 c = vec2( vPosition.x, -vPosition.y ) * 0.5;
-	vec2 p = Center + c.x * AxisX + c.y * AxisY;
-	gl_Position = vec4( p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0 );
-	uv = c + 0.5;
+	bool right  = vPosition.x > 0.0;
+	bool bottom = vPosition.y < 0.0;
+	vec2 p  = bottom ? ( right ? P3 : P2 ) : ( right ? P1 : P0 );
+	float w = bottom ? ( right ? Wt.w : Wt.z ) : ( right ? Wt.y : Wt.x );
+	gl_Position = vec4( ( p.x * 2.0 - 1.0 ) * w, ( 1.0 - p.y * 2.0 ) * w, 0.0, w );
+	uv = vec2( right ? 1.0 : 0.0, bottom ? 1.0 : 0.0 );
 }
 )";
 
@@ -176,6 +185,8 @@ FaceAR::FaceAR()
 	for( int i = 0; i < 3; ++i )
 		SetParamElementInfo( PT_PREVIEW, i, kPreviewNames[ i ][ 0 ], (float)i );
 
+	SetParamInfof( PT_PERSPECTIVE, "Perspetiva 3D", FF_TYPE_STANDARD );
+
 	systemLanguage = DetectSystemLanguage();
 	ApplyLanguage( false );
 
@@ -221,11 +232,7 @@ float FaceAR::Now() const
 
 static PlacedQuad PixelQuad( float cx, float cy, float w, float h, float outW, float outH )
 {
-	PlacedQuad q;
-	q.center = V( cx / outW, cy / outH );
-	q.axisX  = V( w / outW, 0.0f );
-	q.axisY  = V( 0.0f, h / outH );
-	return q;
+	return PlacedQuad::Affine( V( cx / outW, cy / outH ), V( w / outW, 0.0f ), V( 0.0f, h / outH ) );
 }
 
 // Desenha a miniatura de um acessório centrada numa caixa quadrada (píxeis de saída).
@@ -456,9 +463,11 @@ GLuint FaceAR::GetAccessoryTexture( int index )
 void FaceAR::DrawQuad( const PlacedQuad& q, GLuint texture, float opacity, float r, float g, float b )
 {
 	Scoped2DTextureBinding tb( texture );
-	quadShader.Set( "Center", q.center.x, q.center.y );
-	quadShader.Set( "AxisX", q.axisX.x, q.axisX.y );
-	quadShader.Set( "AxisY", q.axisY.x, q.axisY.y );
+	quadShader.Set( "P0", q.p[ 0 ].x, q.p[ 0 ].y );
+	quadShader.Set( "P1", q.p[ 1 ].x, q.p[ 1 ].y );
+	quadShader.Set( "P2", q.p[ 2 ].x, q.p[ 2 ].y );
+	quadShader.Set( "P3", q.p[ 3 ].x, q.p[ 3 ].y );
+	quadShader.Set( "Wt", q.w[ 0 ], q.w[ 1 ], q.w[ 2 ], q.w[ 3 ] );
 	quadShader.Set( "Opacity", opacity );
 	quadShader.Set( "Tint", r, g, b );
 	screenQuad.Draw();
@@ -564,7 +573,7 @@ FFResult FaceAR::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 		for( const TrackedFace& t : tracker.tracks )
 		{
 			if( tex && pOpacity > 0.0f )
-				DrawQuad( tracker.Place( t, accessories[ accIndex ], scale, offX, offY, rotDeg ), tex, pOpacity, 1.0f, 1.0f, 1.0f );
+				DrawQuad( tracker.Place( t, accessories[ accIndex ], scale, offX, offY, rotDeg, pPerspective ), tex, pOpacity, 1.0f, 1.0f, 1.0f );
 			if( pShowPoints > 0.5f )
 				for( int k = 0; k < 5; ++k )
 					DrawQuad( tracker.Dot( t.points[ k ], std::max( t.size * 0.05f, 0.006f ) ), dotTexture, 1.0f, 0.2f, 1.0f, 0.4f );
@@ -604,6 +613,7 @@ FFResult FaceAR::SetFloatParameter( unsigned int index, float value )
 		ApplyLanguage( true );
 		break;
 	case PT_PREVIEW: pPreview = value; break;
+	case PT_PERSPECTIVE: pPerspective = value; break;
 	default: return FF_FAIL;
 	}
 	return FF_SUCCESS;
@@ -627,6 +637,7 @@ float FaceAR::GetFloatParameter( unsigned int index )
 	case PT_ONLY_ACCESSORIES: return pOnlyAccessories;
 	case PT_LANGUAGE: return pLanguage;
 	case PT_PREVIEW: return pPreview;
+	case PT_PERSPECTIVE: return pPerspective;
 	}
 	return 0.0f;
 }
@@ -641,6 +652,7 @@ char* FaceAR::GetParameterDisplay( unsigned int index )
 	case PT_ROTATION: snprintf( displayBuffer, sizeof( displayBuffer ), Tr( currentLanguage, "%+.0f graus", "%+.0f deg" ), ( pRotation - 0.5f ) * 180.0f ); return displayBuffer;
 	case PT_OPACITY: snprintf( displayBuffer, sizeof( displayBuffer ), "%.0f%%", pOpacity * 100.0f ); return displayBuffer;
 	case PT_THRESHOLD: snprintf( displayBuffer, sizeof( displayBuffer ), "%.0f%%", pThreshold * 100.0f ); return displayBuffer;
+	case PT_PERSPECTIVE: snprintf( displayBuffer, sizeof( displayBuffer ), "%.0f%%", pPerspective * 100.0f ); return displayBuffer;
 	case PT_SMOOTHING: snprintf( displayBuffer, sizeof( displayBuffer ), "%.0f%%", pSmoothing * 100.0f ); return displayBuffer;
 	default: return CFFGLPlugin::GetParameterDisplay( index );
 	}

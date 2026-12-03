@@ -31,6 +31,8 @@ struct Accessory
 	float pointX = 0.5f, pointY = 0.5f;
 	float offsetX = 0.0f, offsetY = 0.0f;
 	float width   = 2.5f;
+	bool depthSet = false;
+	float depth   = 0.0f;// profundidade do ponto de rotação atrás da cara (perspetiva 3D)
 
 	// origem da imagem (uma das duas)
 	const unsigned char* builtinPng = nullptr;
