@@ -30,6 +30,9 @@ private:
 	GLuint GetAccessoryTexture( int index );
 	UiLanguage EffectiveLanguage() const;
 	void ApplyLanguage( bool raiseEvents );
+	float Now() const;
+	void DrawAccessoryInBox( int index, float cx, float cy, float box, float outW, float outH, float opacity );
+	void DrawPreview( int selected, float now, float outW, float outH );
 	void DrawQuad( const PlacedQuad& q, GLuint texture, float opacity, float r, float g, float b );
 
 	// GL
@@ -41,7 +44,8 @@ private:
 	GLuint pbo[ 2 ] = { 0, 0 };
 	bool pboFilled[ 2 ] = { false, false };
 	int pboIndex = 0;
-	GLuint dotTexture = 0;
+	GLuint dotTexture   = 0;
+	GLuint panelTexture = 0;
 	std::map< int, GLuint > accessoryTextures;
 
 	// deteção
@@ -67,6 +71,10 @@ private:
 	float pShowPoints = 0.0f;
 	float pOnlyAccessories = 0.0f;
 	float pLanguage        = 0.0f;// 0 = auto, 1 = PT, 2 = EN
+	float pPreview         = 1.0f;// 0 = desligada, 1 = ao selecionar, 2 = galeria
+
+	float lastSelectTime = -100.0f;
+	float glReadyTime    = -1.0f;
 
 	UiLanguage systemLanguage  = UI_EN;
 	UiLanguage currentLanguage = UI_EN;

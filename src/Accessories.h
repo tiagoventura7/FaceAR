@@ -45,6 +45,8 @@ struct Accessory
 };
 
 int GetNumBuiltinAccessories();
+int GetFirstFestiveAccessory();// primeiro acessório de Natal / Ano Novo
+const unsigned char* GetPluginThumbnailRGBA( unsigned& width, unsigned& height );
 
 // Pasta dos acessórios personalizados (Documentos/FaceAR), em UTF-8.
 std::string GetUserAccessoryFolder();

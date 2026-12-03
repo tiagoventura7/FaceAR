@@ -4,6 +4,8 @@
 
 Efeito que deteta rostos no vídeo (câmara, NDI, clip…) e coloca acessórios que seguem a cara: orelhas, óculos, boné, coroa, máscara, nariz de palhaço, bigode, ou os teus próprios PNG.
 
+**Natal e Ano Novo:** gorro de Pai Natal, gorro de duende, chifres e nariz de rena, barba de Pai Natal, tiara de azevinho, laço de presente, chapéu de festa, óculos 2027, cartola dourada e tiara de estrelas.
+
 - Windows (`FaceAR.dll`, 64 bits) e macOS (`FaceAR.bundle`, universal Apple Silicon + Intel)
 - Sem dependências externas: deteção com [libfacedetection](https://github.com/ShiqiYu/libfacedetection) (CNN em CPU, 5 pontos faciais), compilada dentro do plugin
 - A deteção corre numa thread própria e não bloqueia o render; o Resolume continua a correr à velocidade normal
@@ -39,10 +41,13 @@ A interface está em português e inglês. Em **Idioma = Auto** usa o idioma do 
 | Mostrar pontos | Mostra os 5 pontos detetados (útil para afinar) |
 | So acessorios | Saída só com os acessórios em fundo transparente, para usar noutra layer |
 | Idioma | Auto (segue o idioma do sistema), Português ou English |
+| Pre-visualizacao | **Ao selecionar** (omissão): ao escolher um acessório aparece a miniatura no canto inferior esquerdo durante 2,5 s. **Galeria**: mostra todos os acessórios numa grelha, pela ordem da lista, com o escolhido destacado. **Desligada**: nada |
+
+⚠️ A pré-visualização é desenhada na saída do efeito, por isso também aparece no ecrã do público. Num espetáculo ao vivo põe **Pre-visualizacao = Desligada** (ou usa a galeria só para preparar). O FFGL não permite mostrar imagens dentro da lista de parâmetros do Resolume.
 
 ## Acessórios personalizados
 
-Cria a pasta **`Documentos/FaceAR`** (Windows) ou **`~/Documents/FaceAR`** (macOS) e põe lá PNG com transparência. Aparecem no fim da lista *Acessorio* depois de reiniciar o Arena (ou de voltar a adicionar o efeito).
+Cria a pasta **`Documentos/FaceAR`** (Windows) ou **`~/Documents/FaceAR`** (macOS) e põe lá PNG com transparência. Aparecem no fim da lista *Acessorio*, depois dos de Natal/Ano Novo, depois de reiniciar o Arena (ou de voltar a adicionar o efeito).
 
 Por omissão, o centro da imagem fica entre os olhos, com 2,5× a distância entre olhos de largura. Para afinar, cria um `.txt` com o mesmo nome do PNG (ex. `chapeu.png` + `chapeu.txt`):
 

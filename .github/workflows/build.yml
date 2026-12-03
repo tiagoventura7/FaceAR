@@ -73,8 +73,8 @@ jobs:
           name: Face AR ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
           body: |
-            🇬🇧 FFGL plugin for Resolume Arena/Avenue that detects faces and places accessories (ears, glasses, cap, crown, mask, nose, moustache or your own PNGs). Interface in English and Portuguese.
-            🇵🇹 Plugin FFGL para Resolume Arena/Avenue que deteta rostos e coloca acessórios (orelhas, óculos, boné, coroa, máscara, nariz, bigode ou PNG próprios). Interface em português e inglês.
+            🇬🇧 FFGL plugin for Resolume Arena/Avenue that detects faces and places accessories (ears, glasses, cap, crown, mask, nose, moustache, Christmas & New Year items or your own PNGs). Interface in English and Portuguese.
+            🇵🇹 Plugin FFGL para Resolume Arena/Avenue que deteta rostos e coloca acessórios (orelhas, óculos, boné, coroa, máscara, nariz, bigode, Natal e Ano Novo ou PNG próprios). Interface em português e inglês.
 
             **Windows** → `Documents\Resolume Arena\Extra Effects` (rename to / mudar o nome para `FaceAR.dll`)
             - `FaceAR-windows.dll`: CPUs with AVX2 / com AVX2 (Intel Haswell+, AMD Ryzen)

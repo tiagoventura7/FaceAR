@@ -21,6 +21,7 @@ enum ParamID : FFUInt32
 	PT_SHOW_POINTS,
 	PT_ONLY_ACCESSORIES,
 	PT_LANGUAGE,
+	PT_PREVIEW,
 	PT_COUNT
 };
 
@@ -39,7 +40,29 @@ static const char* const kParamNames[ PT_COUNT ][ 2 ] = {
 	{ "Mostrar pontos", "Show points" },
 	{ "So acessorios", "Accessories only" },
 	{ "Idioma", "Language" },
+	{ "Pre-visualizacao", "Preview" },
 };
+
+static const char* const kPreviewNames[ 3 ][ 2 ] = {
+	{ "Desligada", "Off" },
+	{ "Ao selecionar", "On select" },
+	{ "Galeria", "Gallery" },
+};
+
+static const float kPreviewSeconds = 2.5f;// quanto tempo fica a miniatura depois de escolher um acessório
+
+// Ícone no browser de efeitos do Resolume
+static std::vector< CFFGLColor > MakeThumbnail()
+{
+	unsigned w = 0, h = 0;
+	const unsigned char* px = GetPluginThumbnailRGBA( w, h );
+	std::vector< CFFGLColor > colors;
+	colors.reserve( (size_t)w * h );
+	for( size_t i = 0; i < (size_t)w * h; ++i )
+		colors.emplace_back( px[ i * 4 ], px[ i * 4 + 1 ], px[ i * 4 + 2 ], px[ i * 4 + 3 ] );
+	return colors;
+}
+static CFFGLThumbnailInfo ThumbnailInfo( 160, 90, MakeThumbnail() );
 
 static const int kMaxFacesValues[]   = { 1, 2, 3, 4, 6, 8 };
 static const int kResolutionValues[] = { 256, 384, 512, 640 };
@@ -51,7 +74,7 @@ static CFFGLPluginInfo PluginInfo(
 	2,          // API major
 	1,          // API minor
 	1,          // versão major
-	1,          // versão minor
+	2,          // versão minor
 	FF_EFFECT,
 	"Face detection + AR accessories (ears, glasses, cap, mask...) / Deteta rostos e coloca acessorios que seguem a cara.",
 	"Face AR - FFGL for Resolume. Face detection: libfacedetection (BSD)." );
@@ -120,8 +143,9 @@ FaceAR::FaceAR()
 	SetOptionParamInfo( PT_ACCESSORY, "Acessorio", (unsigned int)accessories.size(), 0.0f );
 	for( size_t i = 0; i < accessories.size(); ++i )
 		SetParamElementInfo( PT_ACCESSORY, (unsigned int)i, accessories[ i ].name.c_str(), (float)i );
+	AddElementSeparator( PT_ACCESSORY, GetFirstFestiveAccessory() );// Natal / Ano Novo
 	if( (int)accessories.size() > GetNumBuiltinAccessories() )
-		AddElementSeparator( PT_ACCESSORY, GetNumBuiltinAccessories() );
+		AddElementSeparator( PT_ACCESSORY, GetNumBuiltinAccessories() );// PNG do utilizador
 
 	SetParamInfof( PT_SIZE, "Tamanho", FF_TYPE_STANDARD );
 	SetParamInfof( PT_OFFSET_X, "Posicao X", FF_TYPE_STANDARD );
@@ -147,6 +171,10 @@ FaceAR::FaceAR()
 	SetParamElementInfo( PT_LANGUAGE, 0, "Auto", 0.0f );
 	SetParamElementInfo( PT_LANGUAGE, 1, "Portugues", 1.0f );
 	SetParamElementInfo( PT_LANGUAGE, 2, "English", 2.0f );
+
+	SetOptionParamInfo( PT_PREVIEW, "Pre-visualizacao", 3, pPreview );
+	for( int i = 0; i < 3; ++i )
+		SetParamElementInfo( PT_PREVIEW, i, kPreviewNames[ i ][ 0 ], (float)i );
 
 	systemLanguage = DetectSystemLanguage();
 	ApplyLanguage( false );
@@ -182,6 +210,102 @@ void FaceAR::ApplyLanguage( bool raiseEvents )
 		values.push_back( (float)i );
 	}
 	SetParamElements( PT_ACCESSORY, names, values, raiseEvents );
+
+	SetParamElements( PT_PREVIEW, { kPreviewNames[ 0 ][ lang ], kPreviewNames[ 1 ][ lang ], kPreviewNames[ 2 ][ lang ] }, { 0.0f, 1.0f, 2.0f }, raiseEvents );
+}
+
+float FaceAR::Now() const
+{
+	return std::chrono::duration< float >( std::chrono::steady_clock::now() - startTime ).count();
+}
+
+static PlacedQuad PixelQuad( float cx, float cy, float w, float h, float outW, float outH )
+{
+	PlacedQuad q;
+	q.center = V( cx / outW, cy / outH );
+	q.axisX  = V( w / outW, 0.0f );
+	q.axisY  = V( 0.0f, h / outH );
+	return q;
+}
+
+// Desenha a miniatura de um acessório centrada numa caixa quadrada (píxeis de saída).
+void FaceAR::DrawAccessoryInBox( int index, float cx, float cy, float box, float outW, float outH, float opacity )
+{
+	const GLuint tex = GetAccessoryTexture( index );
+	if( !tex )
+		return;
+	const Accessory& a = accessories[ index ];
+	const float aspect = a.pixelsH > 0 ? (float)a.pixelsW / (float)a.pixelsH : 1.0f;
+	const float inner  = box * 0.78f;
+	const float w      = aspect >= 1.0f ? inner : inner * aspect;
+	const float h      = aspect >= 1.0f ? inner / aspect : inner;
+	DrawQuad( PixelQuad( cx, cy, w, h, outW, outH ), tex, opacity, 1.0f, 1.0f, 1.0f );
+}
+
+// Pré-visualização: miniatura do acessório escolhido (canto inferior esquerdo) ou galeria com todos.
+void FaceAR::DrawPreview( int selected, float now, float outW, float outH )
+{
+	const int mode = std::min( std::max( (int)std::lround( pPreview ), 0 ), 2 );
+	if( mode == 0 || accessories.empty() )
+		return;
+
+	if( mode == 1 )
+	{
+		const float t = now - lastSelectTime;
+		if( t < 0.0f || t > kPreviewSeconds )
+			return;
+		const float a      = std::min( 1.0f, ( kPreviewSeconds - t ) / 0.4f );
+		const float side   = outH * 0.28f;
+		const float margin = outH * 0.03f;
+		const float cx     = margin + side * 0.5f;
+		const float cy     = outH - margin - side * 0.5f;
+		const float border = std::max( 3.0f, outH * 0.005f );
+		DrawQuad( PixelQuad( cx, cy, side + 2 * border, side + 2 * border, outW, outH ), panelTexture, a, 1.0f, 0.78f, 0.2f );
+		DrawQuad( PixelQuad( cx, cy, side, side, outW, outH ), panelTexture, a * 0.92f, 0.56f, 0.57f, 0.62f );
+		DrawAccessoryInBox( selected, cx, cy, side, outW, outH, a );
+		return;
+	}
+
+	// galeria: grelha com todos os acessórios, pela ordem da lista; o escolhido fica destacado
+	const int n = (int)accessories.size();
+	int bestCols = 1;
+	float bestCell = 0.0f;
+	for( int cols = 1; cols <= n; ++cols )
+	{
+		const int rows   = ( n + cols - 1 ) / cols;
+		const float cell = std::min( outW * 0.94f / cols, outH * 0.90f / rows );
+		if( cell > bestCell )
+		{
+			bestCell = cell;
+			bestCols = cols;
+		}
+	}
+	const int rows   = ( n + bestCols - 1 ) / bestCols;
+	const float gap  = bestCell * 0.08f;
+	const float side = bestCell - gap;
+	const float x0   = ( outW - bestCell * bestCols ) * 0.5f + bestCell * 0.5f;
+	const float y0   = ( outH - bestCell * rows ) * 0.5f + bestCell * 0.5f;
+
+	// fundo escurecido (quad maior que o ecrã para os cantos arredondados ficarem de fora)
+	DrawQuad( PixelQuad( outW * 0.5f, outH * 0.5f, outW * 1.5f, outH * 1.5f, outW, outH ), panelTexture, 0.6f, 0.0f, 0.0f, 0.0f );
+	for( int i = 0; i < n; ++i )
+	{
+		const float cx = x0 + ( i % bestCols ) * bestCell;
+		const float cy = y0 + ( i / bestCols ) * bestCell;
+		if( i == selected )
+		{
+			const float border = std::max( 3.0f, side * 0.04f );
+			DrawQuad( PixelQuad( cx, cy, side + 2 * border, side + 2 * border, outW, outH ), panelTexture, 1.0f, 1.0f, 0.78f, 0.2f );
+		}
+		const bool festive = i >= GetFirstFestiveAccessory() && i < GetNumBuiltinAccessories();
+		const bool custom  = i >= GetNumBuiltinAccessories();
+		// cinzento médio: os acessórios escuros (orelhas, bigode) e os brancos (barba) veem-se bem
+		DrawQuad( PixelQuad( cx, cy, side, side, outW, outH ), panelTexture, 0.92f,
+				  festive ? 0.50f : ( custom ? 0.56f : 0.56f ),
+				  festive ? 0.62f : ( custom ? 0.50f : 0.57f ),
+				  festive ? 0.54f : ( custom ? 0.66f : 0.62f ) );
+		DrawAccessoryInBox( i, cx, cy, side, outW, outH, 1.0f );
+	}
 }
 
 FaceAR::~FaceAR()
@@ -219,7 +343,31 @@ FFResult FaceAR::InitGL( const FFGLViewportStruct* vp )
 		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
 	}
 
+	// textura dos painéis da pré-visualização: quadrado branco de cantos arredondados
+	const int P = 64;
+	std::vector< uint8_t > panel( P * P * 4 );
+	for( int y = 0; y < P; ++y )
+		for( int x = 0; x < P; ++x )
+		{
+			const float r  = 10.0f;
+			const float dx = std::max( { r - ( x + 0.5f ), ( x + 0.5f ) - ( P - r ), 0.0f } );
+			const float dy = std::max( { r - ( y + 0.5f ), ( y + 0.5f ) - ( P - r ), 0.0f } );
+			const float a  = std::min( std::max( r - std::sqrt( dx * dx + dy * dy ) + 0.5f, 0.0f ), 1.0f );
+			uint8_t* p = &panel[ ( y * P + x ) * 4 ];
+			p[ 0 ] = p[ 1 ] = p[ 2 ] = p[ 3 ] = (uint8_t)( a * 255.0f );
+		}
+	glGenTextures( 1, &panelTexture );
+	{
+		Scoped2DTextureBinding tb( panelTexture );
+		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, P, P, 0, GL_RGBA, GL_UNSIGNED_BYTE, panel.data() );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+	}
+
 	detector.Start();
+	glReadyTime = Now();
 	return CFFGLPlugin::InitGL( vp );
 }
 
@@ -234,6 +382,9 @@ FFResult FaceAR::DeInitGL()
 	if( dotTexture )
 		glDeleteTextures( 1, &dotTexture );
 	dotTexture = 0;
+	if( panelTexture )
+		glDeleteTextures( 1, &panelTexture );
+	panelTexture = 0;
 	for( auto& kv : accessoryTextures )
 		if( kv.second )
 			glDeleteTextures( 1, &kv.second );
@@ -321,7 +472,11 @@ FFResult FaceAR::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 	if( input.Width == 0 || input.Height == 0 )
 		return FF_FAIL;
 	const FFGLTexCoords maxUV = GetMaxGLTexCoords( input );
-	const float now           = std::chrono::duration< float >( std::chrono::steady_clock::now() - startTime ).count();
+	const float now           = Now();
+	GLint outViewport[ 4 ];
+	glGetIntegerv( GL_VIEWPORT, outViewport );
+	const int outW = std::max( 1, (int)outViewport[ 2 ] );
+	const int outH = std::max( 1, (int)outViewport[ 3 ] );
 
 	// 1) Copiar uma versão pequena da imagem e lê-la de forma assíncrona (dois PBOs alternados).
 	const int resIdx = std::min( std::max( (int)std::lround( pResolution ), 0 ), 3 );
@@ -387,11 +542,13 @@ FFResult FaceAR::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 		screenQuad.Draw();
 	}
 
-	// 4) Acessórios
-	if( tracker.tracks.empty() )
+	// 4) Acessórios + pré-visualização
+	const int accIndex = std::min( std::max( (int)std::lround( pAccessory ), 0 ), (int)accessories.size() - 1 );
+	const int previewMode = (int)std::lround( pPreview );
+	const bool previewVisible = previewMode == 2 || ( previewMode == 1 && now - lastSelectTime <= kPreviewSeconds );
+	if( tracker.tracks.empty() && !previewVisible )
 		return FF_SUCCESS;
 
-	const int accIndex = std::min( std::max( (int)std::lround( pAccessory ), 0 ), (int)accessories.size() - 1 );
 	const GLuint tex   = GetAccessoryTexture( accIndex );
 	const float scale  = std::pow( 4.0f, pSize * 2.0f - 1.0f );// 0.25x - 4x
 	const float offX   = ( pOffsetX - 0.5f ) * 4.0f;            // ±2 distâncias entre olhos
@@ -412,6 +569,8 @@ FFResult FaceAR::ProcessOpenGL( ProcessOpenGLStruct* pGL )
 				for( int k = 0; k < 5; ++k )
 					DrawQuad( tracker.Dot( t.points[ k ], std::max( t.size * 0.05f, 0.006f ) ), dotTexture, 1.0f, 0.2f, 1.0f, 0.4f );
 		}
+		if( previewVisible )
+			DrawPreview( accIndex, now, (float)outW, (float)outH );
 	}
 	glBlendFunc( GL_ONE, GL_ZERO );
 	glDisable( GL_BLEND );
@@ -423,7 +582,12 @@ FFResult FaceAR::SetFloatParameter( unsigned int index, float value )
 {
 	switch( index )
 	{
-	case PT_ACCESSORY: pAccessory = value; break;
+	case PT_ACCESSORY:
+		// ao escolher outro acessório mostra a miniatura (não ao abrir a composição)
+		if( std::lround( value ) != std::lround( pAccessory ) && glReadyTime >= 0.0f && Now() - glReadyTime > 1.0f )
+			lastSelectTime = Now();
+		pAccessory = value;
+		break;
 	case PT_SIZE: pSize = value; break;
 	case PT_OFFSET_X: pOffsetX = value; break;
 	case PT_OFFSET_Y: pOffsetY = value; break;
@@ -439,6 +603,7 @@ FFResult FaceAR::SetFloatParameter( unsigned int index, float value )
 		pLanguage = value;
 		ApplyLanguage( true );
 		break;
+	case PT_PREVIEW: pPreview = value; break;
 	default: return FF_FAIL;
 	}
 	return FF_SUCCESS;
@@ -461,6 +626,7 @@ float FaceAR::GetFloatParameter( unsigned int index )
 	case PT_SHOW_POINTS: return pShowPoints;
 	case PT_ONLY_ACCESSORIES: return pOnlyAccessories;
 	case PT_LANGUAGE: return pLanguage;
+	case PT_PREVIEW: return pPreview;
 	}
 	return 0.0f;
 }

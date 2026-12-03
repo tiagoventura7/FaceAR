@@ -44,6 +44,18 @@ int GetNumBuiltinAccessories()
 	return kNumBuiltinAccessories;
 }
 
+int GetFirstFestiveAccessory()
+{
+	return kFirstFestiveAccessory;
+}
+
+const unsigned char* GetPluginThumbnailRGBA( unsigned& width, unsigned& height )
+{
+	width  = kThumbnailWidth;
+	height = kThumbnailHeight;
+	return kThumbnailRGBA;
+}
+
 std::string GetUserAccessoryFolder()
 {
 	fs::path docs;

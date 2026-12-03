@@ -4,6 +4,8 @@
 
 An effect that detects faces in video (camera, NDI, clip…) and places accessories that follow the face: ears, glasses, cap, crown, mask, clown nose, moustache, or your own PNGs.
 
+**Christmas and New Year:** Santa hat, elf hat, reindeer antlers and nose, Santa beard, holly headband, gift bow, party hat, 2027 glasses, gold top hat and star headband.
+
 - Windows (`FaceAR.dll`, 64-bit) and macOS (`FaceAR.bundle`, universal Apple Silicon + Intel)
 - No external dependencies: detection uses [libfacedetection](https://github.com/ShiqiYu/libfacedetection) (CPU CNN, 5 facial landmarks), built into the plugin
 - Detection runs on its own thread and never blocks rendering
@@ -44,10 +46,13 @@ With **Language = Auto** the plugin follows the operating system language (Portu
 | Show points | Shows the 5 detected landmarks (handy for tuning) |
 | Accessories only | Outputs only the accessories on a transparent background, to use on another layer |
 | Language | Auto, Português or English |
+| Preview | **On select** (default): when you pick an accessory a thumbnail shows in the bottom-left corner for 2.5 s. **Gallery**: shows every accessory in a grid, in list order, with the selected one highlighted. **Off**: nothing |
+
+⚠️ The preview is drawn into the effect's output, so the audience sees it too. For live shows set **Preview = Off** (or use the gallery only while preparing). FFGL has no way to show images inside Resolume's parameter list.
 
 ## Custom accessories
 
-Create the folder **`Documents/FaceAR`** (Windows) or **`~/Documents/FaceAR`** (macOS) and put PNGs with transparency in it. They appear at the end of the *Accessory* list after restarting Arena (or re-adding the effect).
+Create the folder **`Documents/FaceAR`** (Windows) or **`~/Documents/FaceAR`** (macOS) and put PNGs with transparency in it. They appear at the end of the *Accessory* list, after the Christmas/New Year ones, after restarting Arena (or re-adding the effect).
 
 By default the centre of the image sits between the eyes, 2.5× the eye distance wide. To fine-tune, add a `.txt` with the same name as the PNG (e.g. `hat.png` + `hat.txt`):
 
