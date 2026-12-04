@@ -1,10 +1,16 @@
 # Face AR — plugin FFGL para Resolume Arena / Avenue
 
+![Face AR](docs/banner.png)
+
 🇬🇧 [English version](README.en.md)
 
 Efeito que deteta rostos no vídeo (câmara, NDI, clip…) e coloca acessórios que seguem a cara: orelhas, óculos, boné, coroa, máscara, nariz de palhaço, bigode, ou os teus próprios PNG.
 
 **Natal e Ano Novo:** gorro de Pai Natal, gorro de duende, chifres e nariz de rena, barba de Pai Natal, tiara de azevinho, laço de presente, chapéu de festa, óculos 2027, cartola dourada e tiara de estrelas.
+
+Todos os acessórios incluídos (os de fundo verde são de Natal e Ano Novo):
+
+![Acessórios](docs/accessories_pt.png)
 
 - Windows (`FaceAR.dll`, 64 bits) e macOS (`FaceAR.bundle`, universal Apple Silicon + Intel)
 - Sem dependências externas: deteção com [libfacedetection](https://github.com/ShiqiYu/libfacedetection) (CNN em CPU, 5 pontos faciais), compilada dentro do plugin
@@ -45,6 +51,20 @@ A interface está em português e inglês. Em **Idioma = Auto** usa o idioma do 
 | Pre-visualizacao | **Ao selecionar** (omissão): ao escolher um acessório aparece a miniatura no canto inferior esquerdo durante 2,5 s. **Galeria**: mostra todos os acessórios numa grelha, pela ordem da lista, com o escolhido destacado. **Desligada**: nada |
 
 ⚠️ A pré-visualização é desenhada na saída do efeito, por isso também aparece no ecrã do público. Num espetáculo ao vivo põe **Pre-visualizacao = Desligada** (ou usa a galeria só para preparar). O FFGL não permite mostrar imagens dentro da lista de parâmetros do Resolume.
+
+### Perspetiva 3D
+
+Com a cabeça virada, o acessório inclina-se em perspetiva e os chapéus acompanham o centro da cabeça:
+
+![Perspetiva 3D](docs/perspective_pt.png)
+
+### Pré-visualização
+
+| Ao selecionar | Galeria |
+|---|---|
+| ![Miniatura ao selecionar](docs/preview_card.png) | ![Galeria](docs/preview_gallery.png) |
+
+*Imagens geradas pelo próprio plugin (as caras são ilustrações).*
 
 ## Acessórios personalizados
 

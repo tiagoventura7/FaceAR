@@ -1,10 +1,16 @@
 # Face AR — FFGL plugin for Resolume Arena / Avenue
 
+![Face AR](docs/banner.png)
+
 🇵🇹 [Versão portuguesa](README.md)
 
 An effect that detects faces in video (camera, NDI, clip…) and places accessories that follow the face: ears, glasses, cap, crown, mask, clown nose, moustache, or your own PNGs.
 
 **Christmas and New Year:** Santa hat, elf hat, reindeer antlers and nose, Santa beard, holly headband, gift bow, party hat, 2027 glasses, gold top hat and star headband.
+
+All built-in accessories (green background = Christmas and New Year):
+
+![Accessories](docs/accessories_en.png)
 
 - Windows (`FaceAR.dll`, 64-bit) and macOS (`FaceAR.bundle`, universal Apple Silicon + Intel)
 - No external dependencies: detection uses [libfacedetection](https://github.com/ShiqiYu/libfacedetection) (CPU CNN, 5 facial landmarks), built into the plugin
@@ -50,6 +56,20 @@ With **Language = Auto** the plugin follows the operating system language (Portu
 | Preview | **On select** (default): when you pick an accessory a thumbnail shows in the bottom-left corner for 2.5 s. **Gallery**: shows every accessory in a grid, in list order, with the selected one highlighted. **Off**: nothing |
 
 ⚠️ The preview is drawn into the effect's output, so the audience sees it too. For live shows set **Preview = Off** (or use the gallery only while preparing). FFGL has no way to show images inside Resolume's parameter list.
+
+### 3D perspective
+
+With the head turned, the accessory tilts in perspective and hats follow the centre of the head:
+
+![3D perspective](docs/perspective_en.png)
+
+### Preview
+
+| On select | Gallery |
+|---|---|
+| ![Thumbnail on select](docs/preview_card.png) | ![Gallery](docs/preview_gallery.png) |
+
+*Images rendered by the plugin itself (the faces are illustrations).*
 
 ## Custom accessories
 
